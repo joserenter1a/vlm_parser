@@ -42,6 +42,22 @@ are early numbers.
 The number that matters most is the last column: a wrong read that nothing flags. In the final
 pipeline every wrong row is flagged red or amber for the reviewer.
 
+### Part 2: a form designed for the reader
+
+With the paper under our control, the form was redesigned for the model: corner markers, a QR code,
+one box per character, a second line for splits, and a dropout-colour grid. The crews' own
+conventions stay, including ditto arrows drawn down the column, which the reader now finds in code.
+
+| Same 17-row workorder, new form                  | Model calls | Time      | Lines right | Wrong and silent |
+| ------------------------------------------------ | ----------- | --------- | ----------- | ---------------- |
+| One call per field                               | 65          | 611 s     | 18/19       | 1                |
+| One call per page (all fields on a sheet)        | **7**       | **335 s** | 18/19       | **0**            |
+| Ditto arrows sent to the model                   | 9           | 351 s     | 1/19        | 0 (32/33 red)    |
+| Ditto arrows found in code                       | **6**       | **295 s** | **18/19**   | **0**            |
+
+About 10–20 s per row against 30–45 s on the legacy form, with no OCR geometry. The whole story is
+in [docs/form_redesign.md](docs/form_redesign.md).
+
 ## Architecture
 
 ```mermaid
@@ -98,7 +114,11 @@ More detail is in [docs/architecture.md](docs/architecture.md).
    - a second number in the quantity cell is a count within 50–150% of the printed one;
    - splits must add up;
    - every warehouse must exist in the ERP.
-7. **Optimise for the reviewer.** Every line is red (a problem), amber (inferred, worth a look) or
+7. **Design the paper for the reader (Part 2).** Corner markers give one homography per page.
+   One box per character lets ink alone decide what is empty. All of a page's filled fields go to the
+   model on one labelled sheet, one call per page. Ditto arrows are found in code as strokes that run
+   through several boxes and the gaps between them, which no digit does.
+8. **Optimise for the reviewer.** Every line is red (a problem), amber (inferred, worth a look) or
    clean. The metric driven to zero is *wrong and clean*. Nothing reaches the ERP without a person
    approving it.
 
@@ -111,7 +131,8 @@ The reasoning and trade-offs behind each of these are in [docs/decisions.md](doc
 - SQLAlchemy over Postgres (app data) and SQL Server (ERP, read-only)
 - Apple Vision for on-device OCR
 - Ollama serving Qwen2.5-VL 7B and Qwen3-VL 8B on an Apple M4, loopback only
-- NumPy and Pillow for geometry and image processing
+- NumPy and Pillow for geometry and image processing, including the marker finder (no OpenCV)
+- ReportLab for the redesigned form, with QR and ArUco markers
 - pytest for tests, ruff for linting
 
 ## In this repo
@@ -121,9 +142,13 @@ The reasoning and trade-offs behind each of these are in [docs/decisions.md](doc
 | [docs/architecture.md](docs/architecture.md) | Components, data flow, the geometry of a row, the data model   |
 | [docs/decisions.md](docs/decisions.md)       | Design decisions with the alternatives and trade-offs          |
 | [docs/evaluation.md](docs/evaluation.md)     | How readings are scored without hand labels; ablations         |
+| [docs/form_redesign.md](docs/form_redesign.md) | Part 2: the form redesigned for the model; one call per page; ditto arrows in code |
 | [paper_draft.md](paper_draft.md)             | Working draft of a paper on the approach, with related work    |
 
 ## Status and next steps
+
+- **Done (Part 2):** the redesigned form, one model call per page, ditto arrows in code, and reading
+  queued automatically as soon as a page is identified. Next is a real crew using it at volume.
 
 - **Next:** re-ask the model with the ERP's warehouse list as a closed set. Both remaining Qwen3
   errors are a `2` read as `A`, which produces a warehouse that doesn't exist.
