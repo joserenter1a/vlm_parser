@@ -159,3 +159,84 @@ results after every page, so a stopped run keeps what it read.
 
 **Why.** Several "obvious" improvements made things worse: the hue mask, the description anchor,
 cell reading on the weaker model. Without the harness they would have shipped.
+
+---
+
+## 12. Redesign the form instead of only the pipeline
+
+**Context.** Part 1 read the legacy printout as it was. Every row needed OCR anchors, its own frame
+and three model calls.
+
+**Decision.** Generate a new form: four ArUco corner markers, a QR code with form version, workorder
+and page, one box per character, a second destination line per row, and the grid in a dropout
+colour.
+
+**Trade-offs.**
+
+- **For:** one homography per page replaces the per-row geometry. Ink alone decides which boxes are
+  empty. A split is two filled lines, not two notes in one blank.
+- **Against:** crews must use the new printout, and every layout change needs a version number.
+  The reader refuses photos of retired layouts rather than reading boxes that have moved.
+
+## 13. Find the markers without OpenCV
+
+**Decision.** A NumPy + Pillow marker finder (local threshold, connected components, a 6×6 cell
+check), plus a direct linear transform for the homography.
+
+**Why.** Adding a computer-vision dependency to a shared desktop suite was not approved. Four markers
+of a known dictionary in known corners is a small enough problem: about 0.04 s a page, corners within
+3 px.
+
+## 14. One model call per page, not per field
+
+**Context.** On this hardware each call costs a roughly fixed 9–18 s, whatever the image size.
+
+**Decision.** Stack all of a page's filled fields on one labelled image (`F1`, `F2`, …), up to 12
+per sheet, and ask for every field in one JSON answer. Bins get a second, plain-contrast sheet, and
+a disagreement between the two reads is flagged amber.
+
+**Trade-offs.**
+
+- **For:** 7 calls instead of 65 on a 17-row workorder, about half the time, same lines right. Its one
+  miss was flagged; the per-field miss was silent.
+- **Against:** one bad answer can shift labels. The labels are printed on the image and checked by
+  name in the answer, which keeps that contained. Kept as a switch so either mode can be compared.
+
+## 15. Keep the crews' ditto arrows; find them in code
+
+**Context.** The first redesign replaced ditto marks with a "same as above" checkbox. Crews kept
+drawing arrows down the column, and the model read the line as `1`s and the arrowhead as a `2` or
+`7`: 32 of 33 lines red.
+
+**Decision.** Drop the checkbox. Before any model call, look for strokes at least 24 pt tall in each
+box column, with the printed box sides blanked out. A field is a ditto when such a stroke passes
+through it as a thin line, or comes in at its top and ends in it (the arrowhead). The box an arrow
+starts from keeps its digit.
+
+**Trade-offs.**
+
+- **For:** 18/19 lines and no red on the same photos; 27/27 ditto boxes found, none wrong; about 0.1 s
+  a page; no change to how anyone fills in the form.
+- **Against:** tuned on two pages. A slanted arrow that leaves the column, or one drawn on a box
+  edge, may be missed. A miss goes to the model, which usually turns the line red rather than wrong
+  and silent.
+
+## 16. Snap each field to its printed outline
+
+**Context.** Paper is not flat. A field can sit about 10 px from where the page homography puts it,
+so its outline counts as ink and empty boxes look filled.
+
+**Decision.** For each field, search shifts of up to 14 px for the one with the most dark under the
+field's edges, using row and column darkness profiles, and measure ink against the box's own paper.
+
+**Why.** Empty boxes sent to the model come back filled: invented second bins turned single moves
+into splits. After the fix, written boxes measure at least 15 % ink and empty ones at most 4.5 %.
+
+## 17. Fewer fields where the meaning allows
+
+**Decision.** No separate count box. A single quantity moved that differs from the printed quantity
+is the count (amber); blank moves the printed quantity; a split must still add up.
+
+**Why.** It is one box fewer to read and one rule fewer to explain, and it matches how the crews
+already think about it.
+

@@ -69,9 +69,42 @@ Both of Qwen3's remaining wrong rows are a handwritten `2` read as `A`. That mak
 that doesn't exist, so both are flagged red. The next step targets exactly this: re-asking with the
 ERP's warehouse list as a closed set of answers.
 
+## Part 2: the redesigned form
+
+The new form has no ERP-keyed history yet, so its test sheets are scored against what is written
+on them, by eye: each destination's warehouse and quantity. Two workorders, three photos, one
+writer. "Lines" counts each destination of a split separately.
+
+| Same 17-row workorder (19 lines) | Model calls | Time | Lines right | Wrong and silent | Red lines |
+| --- | --- | --- | --- | --- | --- |
+| v2, one call per field | 65 | 611 s | 18/19 | 1 | 2 (both a real sum mismatch on the sheet) |
+| v2, one call per page | 7 | 335 s | 18/19 | 0 | 2 (the same) |
+| v3, ditto arrows sent to the model | 9 | 351 s | 1/19 | 0 | 32 of 33 lines read |
+| v3, ditto arrows found in code | 6 | 295 s | 18/19 | 0 | 0 |
+
+A 3-row page compared on a warm model: one call per field 14 calls, 130 s; one call per page 2
+calls, 27 s; 11/11 fields right either way.
+
+### Box filled or empty: ink alone
+
+| Measure (3 photos) | Written / ticked | Empty / erased |
+| --- | --- | --- |
+| Character box, ink share | ≥ 15 % | ≤ 4.5 % |
+| Checkbox, ink share | ≥ 8 % | 0 % |
+
+Before each field was snapped to its printed outline, empty boxes read 4–15 % and were sent to the
+model, which invented values for them.
+
+### Ditto arrow detector
+
+| Ditto boxes found | Wrong ditto calls | Start digits kept | Time |
+| --- | --- | --- | --- |
+| 27 / 27 | 0 | 3 / 3 | ~0.1 s a page |
+
 ## Cost
 
 | Pipeline     | Model calls per row | Time per row (M4) |
 | ------------ | ------------------- | ----------------- |
 | Row strips   | 2                   | ~11 s             |
 | Cells        | 3, minus dittos     | ~30–45 s          |
+| New form, one call per page | well under 1 (one per sheet of ≤ 12 fields, plus one for bins) | ~10–20 s |
