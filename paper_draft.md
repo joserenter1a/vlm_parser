@@ -8,6 +8,11 @@ A 7–8B vision-language model running locally reads handwritten warehouse moves
 
 Status: 4 pages, 36 rows, 3 workorders. Every number here is preliminary until the test set grows.
 
+**Part 2 (Dec 1, 2026).** When the paper is ours to design, a form with corner markers and one box
+per character, read with one model call per page, matches that accuracy (18/19 lines, nothing wrong
+and silent) at about a third to a half of the time per row. Crews' ditto arrows are kept and found in
+code, which took the same photos from 1/19 lines to 18/19.
+
 ## Outline
 
 1. **Introduction.** Paper workorders on a warehouse floor; why whole-page VLM reading fails on them; our claim that layout knowledge and code-side rules beat a bigger model.
@@ -22,9 +27,13 @@ Status: 4 pages, 36 rows, 3 workorders. Every number here is preliminary until t
    6. Rules in code and red/amber/silent review states.
 5. **Evaluation.** Scoring against keyed moves; per-field and per-row accuracy; wrong-and-silent as the safety metric; cost in model calls and seconds.
 6. **Results and ablations.** Whole page → row strips → cells → red dropout → ditto detection, for two models.
-7. **Future work.** Closed-list re-asking, model agreement as a flag, fine-tuning on harvested cells.
-8. **Limitations.** Small test set, one form, one site, one photographer style.
-9. **Conclusion.**
+7. **Designing the form for the reader (Part 2).** Corner markers and one homography; comb boxes
+   and ink-only empty detection; fields snapped to their printed outlines; one labelled sheet per
+   page; ditto arrows found as strokes crossing box gaps; keeping crews' conventions instead of
+   replacing them. See `docs/form_redesign.md`.
+8. **Future work.** Closed-list re-asking, model agreement as a flag, fine-tuning on harvested cells.
+9. **Limitations.** Small test set, one form, one site, one photographer style.
+10. **Conclusion.**
 
 ## Related work
 
@@ -60,6 +69,34 @@ Ditto detection alone: 8 of the hard page's 10 ditto blanks found, none of the 6
 Cost: cells take three model calls per row, about 30–45 s a row on an Apple M4 against about 11 s for strips. Ditto detection skips 8 of the hard page's 36 cell calls.
 
 Open before publishing: the remaining Qwen2.5 cells re-run, a no-red-dropout comparison, and a larger test set.
+
+## Results so far, Part 2: the redesigned form
+
+Same model (Qwen3-VL 8B, local), a new form, a 17-row workorder of 19 lines scored against what is
+written on the sheets.
+
+| Pipeline | Calls | Time | Lines right | Wrong and silent |
+| --- | --- | --- | --- | --- |
+| One call per field | 65 | 611 s | 18/19 | 1 |
+| One call per page (labelled sheet) | 7 | 335 s | 18/19 | 0 |
+| Ditto arrows sent to the model | 9 | 351 s | 1/19 (32/33 lines red) | 0 |
+| Ditto arrows found in code | 6 | 295 s | 18/19 | 0 |
+
+Points for the paper:
+
+- **Call count, not image size, sets the time** for a small local model (roughly 9–18 s fixed per
+  call). Batching a page's fields onto one labelled image keeps accuracy and halves the time.
+- **Empty-box detection is a geometry problem.** The worst-looking page was almost all read
+  correctly; its red flags came from printed outlines counted as ink. Snapping each field to its
+  outline separated written (≥ 15 %) from empty (≤ 4.5 %) on every test photo.
+- **Some marks can't be read from inside one box.** A ditto arrow is a `1` in every box it crosses.
+  Its tell is a stroke through several boxes and the gaps between them; found in code: 27/27, none
+  wrong, about 0.1 s a page.
+- **Keeping a convention beat replacing it.** The checkbox that replaced dittos was cleaner for the
+  reader and unused by the crews.
+
+Related-work angle to check: form design for machine reading (comb fields and dropout inks are
+long-standing practice in OMR/ICR and census forms); marker-based page registration (ArUco).
 
 ## Future work: fine-tuning
 
